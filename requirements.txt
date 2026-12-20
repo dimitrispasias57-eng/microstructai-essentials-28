@@ -1,4 +1,4 @@
-# Essentials 2.8 - CPU runtime, pins unchanged.
+# Essentials 2.8 build 28.3 - refresh the CPU runtime for cell-scale preprocessing, pins unchanged.
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.9.1+cpu; platform_system == "Linux"
 torch==2.9.1; platform_system == "Windows"
