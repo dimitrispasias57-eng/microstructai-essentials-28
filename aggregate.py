@@ -57,6 +57,20 @@ def processed(img,profile):
         from modules.segmentation import compute_rbc_iraw01_matlab_like
         result=compute_rbc_iraw01_matlab_like(img,dict(cropFrac=1.,useMedian=True,medianK=3,ximg_bgSigma=40))
         return np.uint8(np.clip(result['analysis_gray']*255,0,255))
+    if profile=='shade':
+        # Estimate a smooth illumination plane using robust, iteratively reweighted least squares.
+        h,w=g.shape
+        y,x=np.mgrid[:h,:w]
+        stride=max(1,int(np.sqrt(g.size/12000)))
+        t=np.s_[::stride,::stride]
+        X=np.column_stack([np.ones(g[t].size),x[t].ravel()/w,y[t].ravel()/h])
+        f=g[t].astype(float).ravel()
+        weight=np.ones_like(f)
+        for _ in range(5):
+            coef=np.linalg.lstsq(X*weight[:,None],f*weight,rcond=None)[0]
+            r=f-X@coef
+            weight=np.minimum(1.,max(2.,2.*np.median(np.abs(r)))/np.maximum(.001,np.abs(r)))
+        return np.uint8(np.clip(np.rint(g-coef[1]*(x-(w-1)/2)/w-coef[2]*(y-(h-1)/2)/h),0,255))
     if profile!='local':raise ValueError('Unknown image processing setting.')
     return np.uint8(np.clip(128+4*residual(g),0,255))
 

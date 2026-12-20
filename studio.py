@@ -158,8 +158,14 @@ def run(mode,files,c,review=None):
     initial=[digest(m) for _,m,_ in frames]
     token=hash_bytes(json.dumps([mode,c,meta['sha256'],initial],sort_keys=True).encode())
     if review is None:
+        def processing(img):
+            if c.get('method') not in ('dark','light','aggregate'):return {}
+            profile=c.get('profile','raw')
+            if profile in ('raw','brightfield'):return {}
+            from aggregate import processed
+            return {'processed':e.uri(processed(img,profile))}
         return dict(editor=True,token=token,fps=meta.get('fps'),frames=[
-            dict(src=e.uri(img),mask=e.uri(m.astype('uint8')*255),**(rbca23.preview(img,m,c,warn) if agg else dict(warning=warn)))
+            dict(src=e.uri(img),**processing(img),mask=e.uri(m.astype('uint8')*255),**(rbca23.preview(img,m,c,warn) if agg else dict(warning=warn)))
             for img,m,warn in frames])
     if (not re.fullmatch('[A-Za-z0-9_]{1,16}',review.get('code','')) or review.get('token')!=token
         or review.get('count')!=n):
@@ -216,7 +222,7 @@ def run(mode,files,c,review=None):
                 r['background']=q
                 if q['qc']=='Withheld':r['status']='Withheld'
             for r in d["rows"]:
-                for key in ("xi_raw","xi_reason"):r["background"].pop(key,None)
+                for key in ("xi_raw","xi_reason","diam_raw","diam_reason"):r["background"].pop(key,None)
             d['notes'].append('Background QC refers to automatic proposals before edits. Edited masks supply geometry only.')
     if not agg and meta.get('processing'):
         d['notes'].append('Mask preprocessing: '+meta['processing']+'. Overlays use the original image.')

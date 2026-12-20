@@ -11,7 +11,7 @@ function studioForm(m){
  <form id="form">
  ${movie?'<div class="methodTabs"><button type="button" data-task="embio">Automatic EMBIO</button><button type="button" id="gapsTab" aria-pressed="true">Gap analysis</button><button type="button" id="cellsTab" aria-pressed="false">Cell detection</button><button type="button" id="aggTab">Aggregates</button><button type="button" id="texTab">Field texture</button><button type="button" id="pivTab">PIV · Motion</button></div>':''}
  <label class="field" id="methodLabel">${movie?'Find':'Detection'} <select id="method">${choices.map(v=>`<option value="${keys[v]}">${v}</option>`).join('')}</select></label>
- <label class="field" id="objectPrep" hidden>Image processing<select id="objectProfile"><option value="raw">Raw grayscale</option><option value="original">Original app · processed grayscale</option><option value="local">Local illumination correction</option></select><span class="small">Try correction for uneven lighting. Check that halos and noise are excluded.</span></label>
+ <label class="field" id="objectPrep" hidden>Preprocessing for cell detection<select id="objectProfile"><option value="raw">No correction · grayscale</option><option value="shade">Correct uneven lighting · gradual shading</option><option value="original">Original app · processed grayscale</option><option value="local">Local illumination correction</option></select><span class="small">Try correction for uneven lighting. Check that halos and noise are excluded.</span></label>
  <div id="methodTip"  class="small"></div>
  ${movie?`<section class="prep">
  <label class="field" id="flowOpts" hidden>Window width (px)<select id="flowWidth"><option>32</option><option selected>48</option><option>64</option></select><span class="small">Each window compares the same area in consecutive frames. Use stable lighting and a stationary camera. Motion must stay below one quarter of the window width per frame.</span></label>
@@ -24,7 +24,7 @@ function studioForm(m){
  <label class="field">Grouping rule<select id="pad"><option value="0">Touching masks only</option><option value="1">Proximity · expand each by 1 px</option><option value="2">Proximity · expand each by 2 px</option></select></label>
  <p class="small">Proximity changes membership only. A narrow bridge or a small gap can change an entire group. Always review the original.</p>
  ${tick('resolved','I can distinguish individual cells in this field.',false)}</div>
- <label class="field" id="profileLabel">Image processing <select id="profile"><option value="original">Original app · processed grayscale</option><option value="raw">Raw grayscale crop</option><option value="brightfield">Brightfield rims · experimental</option><option value="local">Local illumination correction</option></select></label>
+ <label class="field" id="profileLabel">Image preprocessing <select id="profile"><option value="original">Original app · processed grayscale</option><option value="raw">Raw grayscale crop</option><option value="shade">Correct uneven lighting · gradual shading</option><option value="brightfield">Brightfield rims · experimental</option><option value="local">Local illumination correction</option></select></label>
  <div id="cropBox">${num('crop','Centre crop (% of width and height)',40,100,70,1,false)}</div>
  <p class="small" id="prepNote"></p><div id="bgControl"><label class="tick"><input id="cleanup" type="checkbox" checked>Remove suspected background from bright gaps</label><p class="small">Checks the mask against the original field. Turn off to keep the initial mask and still see QC warnings. Faint gaps can be trimmed.</p></div>
  <div id="compactBox" hidden>${tick('compact','Prepare a 70% centre crop of my 640 × 480 EMBIO PNGs in this browser.',false)}<p class="small">Only grayscale crops are uploaded. For PIV this selects original processing, which you can change. Use numbered PNGs at the recorded rate. Up to 200 frames per run.</p></div>
@@ -54,6 +54,7 @@ function studioForm(m){
     const agg=method()==='aggregate',tex=method()==='texture',flow=method()==='piv';
     $('#flowOpts').hidden=!flow;
     $('#profile').querySelector('[value=brightfield]').disabled=!agg;
+    $('#profile').querySelector('[value=shade]').disabled=!agg;
     $('#pivTab').setAttribute('aria-pressed',flow);
     for(const [id,pressed] of [['aggTab',agg],['texTab',tex],['cellsTab',!gap&&!agg&&!tex&&!flow],['gapsTab',gap]])$('#'+id).setAttribute('aria-pressed',pressed);
     $('#methodLabel').hidden=agg||tex||flow||gap;
@@ -67,7 +68,7 @@ function studioForm(m){
     $('#crop').disabled=$('#compact').checked||!(agg||tex||flow||gap);
     $('#scale').closest('details').hidden=tex;$('#scale').disabled=tex;
     $('#submit').innerHTML=(flow?'Measure motion ':tex?'Measure texture ':'Create masks ')+arrow;
-    $('#prepNote').textContent=$('#profile').value==='brightfield'?'For visible, dark outlines with a pale centre. Trained on RedTell brightfield images. Check every rim. Avoid this model for dense EMBIO fields.':tex?'Local background is removed over 25 px. Results describe texture only.':$('#profile').value==='raw'?'Use the grayscale crop directly. Best for a uniform background.':$('#profile').value==='local'?'Remove slow brightness changes with a 25 px window. Check for artificial edges.':'The original Iraw01 method corrects background, normalizes contrast and removes column offsets.';
+    $('#prepNote').textContent=$('#profile').value==='shade'?'Remove a smooth brightness gradient before separating groups. Compare the original with the processed image in the editor.':$('#profile').value==='brightfield'?'For visible, dark outlines with a pale centre. Trained on RedTell brightfield images. Check every rim. Avoid this model for dense EMBIO fields.':tex?'Local background is removed over 25 px. Results describe texture only.':$('#profile').value==='raw'?'Use the grayscale crop directly. Best for a uniform background.':$('#profile').value==='local'?'Remove slow brightness changes with a 25 px window. Check for artificial edges.':'The original Iraw01 method corrects background, normalizes contrast and removes column offsets.';
     if(flow)$('#methodTip').textContent='Particle image velocimetry estimates apparent pattern motion. It needs two or more frames. Camera drift and changes in brightness can bias results.';
     if(agg||tex)$('#methodTip').textContent=agg?'Connected cells form a group. Cyan boundaries separate likely cells. Review each frame.':'No cell boundaries required. See contrast, bright and dark area and spatial correlation over time.';
    }
@@ -134,7 +135,7 @@ function studioForm(m){
    const [file,,method]=demos[+el.dataset.try],token=seq;
    try{const response=await fetch('Samples/'+file);if(!response.ok)throw Error();
      const blob=await response.blob();if(token!==seq)return;
-     st={m,files:[blob],cfg:{studio:true,input:file.endsWith('mp4')?'video':'images',method,practice:true,...(method==='gaps'?{cleanup:$('#cleanup').checked}:{}),...(file==='Bridges.png'?{diameter:56,bridges:'gentle',resolved:true,crop:100,profile:'raw'}:file==='Brightfield.png'?{diameter:56,bridges:'gentle',profile:'brightfield',resolved:true,crop:100}:method==='aggregate'?{diameter:28,polarity:'dark',profile:'raw',resolved:true,crop:100}:{})}};await run()
+     st={m,files:[blob],cfg:{studio:true,input:file.endsWith('mp4')?'video':'images',method,practice:true,...(['dark','light'].includes(method)?{profile:$('#objectProfile').value}:{}),...(method==='gaps'?{cleanup:$('#cleanup').checked}:{}),...(file==='Bridges.png'?{diameter:56,bridges:'gentle',resolved:true,crop:100,profile:'raw'}:file==='Brightfield.png'?{diameter:56,bridges:'gentle',profile:'brightfield',resolved:true,crop:100}:method==='aggregate'?{diameter:28,polarity:'dark',profile:$('#method').value==='aggregate'?$('#profile').value:'raw',resolved:true,crop:100}:{})}};await run()
    }catch{if(token===seq)error('The sample could not be opened. Try the ZIP instead.')}
  })
 }
@@ -151,6 +152,12 @@ async function editMasks(d){
  <div class="between"><h1>${labels}</h1><span class="tag">2 · Review</span></div><p>${intro}</p>
  <div class="reviewBar" ${n===1?'hidden':''}><button class="secondary" id="prev">← Previous</button><select aria-label="Select frame" id="picker"></select><button class="secondary" id="next">Next →</button><span class="pill" id="progress"></span></div>
  ${agg?'<div class="splitPreview"><img id="splitShot" alt="Automatic split preview"><div><strong>Proposed separation</strong><p id="splitNote"></p><span class="small">Check each split and bridge. Nearby cells can form false groups. Contact alone does not establish adhesion.</span></div></div>':''}
+ ${(agg||['light','dark'].includes(cfg.method))?`<section class="box block" id="comparePrep">
+ <h2>Check the preprocessing</h2>
+ <div class="cols"><div class="pane"><strong>Original</strong><img alt="Original before preprocessing" id="prepBefore"></div><div class="pane"><strong id="prepTitle"></strong><img alt="Image used for detection" id="prepAfter"></div></div>
+ <label class="field">Try another setting<select id="retryProfile"><option value="raw">No correction · grayscale</option><option value="shade">Correct uneven lighting · gradual shading</option><option value="original">Original app · normalize contrast and filter noise</option><option value="local">Local illumination correction · highlight small details</option>${agg?'<option value="brightfield">Brightfield rims · experimental</option>':''}</select></label>
+ <p class="small">The preview shows the current detection input. Look for halos or lost edges. Recreating masks resets corrections, exclusions and approvals in this run.</p>
+ <button class="secondary" type="button" id="recreate" disabled>Recreate masks</button><span id="retryNote" role="status"></span></section>`:''}
  <div id="advice" class="warning" hidden></div>
  <section class="workbench box"><div class="tools">
  <div class="methodTabs"><button id="brush" aria-pressed="true">Brush</button><button id="eraser" aria-pressed="false">Eraser</button></div>
@@ -170,6 +177,24 @@ async function editMasks(d){
  <div class="row"><input aria-label="Reviewer initials" type="text" id="review" placeholder="Your initials" required pattern="[A-Za-z0-9_]{1,16}" maxlength="16"><button id="submit" class="primary">Accept and measure</button><button type="button" class="secondary" data-task="${m}">Cancel</button></div></form><div id="status" role="status"></div>`);
  const paint=$('#paint'),white=$('#mask'),ctx=paint.getContext('2d'),maskCtx=white.getContext('2d');
  let k=0,w,h,tool=1,ready=false,undo=[],stroke=null,revision=0;
+ const prof=$('#retryProfile'),used=cfg.profile||'raw';
+ if(prof){
+   prof.value=used;
+   prof.onchange=()=>{$('#recreate').disabled=prof.value===used;$('#retryNote').textContent=prof.value===used?'':' Choose Recreate masks to apply this setting.'};
+   $('#recreate').onclick=async()=>{
+     const next={...cfg,profile:prof.value},msg=$('#retryNote');
+     if(next.profile==='brightfield'&&cfg.profile!=='brightfield')next.bridges='gentle';
+     const sections=document.querySelectorAll('.workbench,.reviewBar,#approve,#comparePrep');
+     sections.forEach(e=>e.inert=true);msg.textContent=' Recalculating masks…';
+     try{
+       const files=await Promise.all(st.files.map(encode));if(expected!==seq)return;
+       const fresh=await analyzeOnline({mode:m,files,config:next});if(expected!==seq)return;
+       if(fresh.error||!fresh.editor)throw Error(fresh.error||'Could not recreate masks.');
+       st.cfg=next;await editMasks(fresh)
+     }catch(e){if(expected===seq)msg.textContent=' '+e.message}
+     finally{sections.forEach(e=>e.inert=false)}
+   }
+ }
  function loadImg(url){const x=new Image();x.src=url;return x.decode().then(()=>x)}
  function sync(){
     $('#prev').disabled=k===0;$('#next').disabled=k===n-1;
@@ -204,6 +229,10 @@ async function editMasks(d){
  function zero(){ $('#sensitivity').value=0;$('#offset').textContent='0 px' }
  async function open(i){
     const id=++revision;k=i;undo=[];stroke=null;ready=false;sync();zero();const f=frames[i];
+    if(prof){
+      $('#prepBefore').src=f.src;$('#prepAfter').src=f.processed||(used==='brightfield'?f.boundaries:f.src);
+      $('#prepTitle').textContent=used==='brightfield'?'Detected rims and splits':used==='raw'?'Original input · no lighting correction':Array.from(prof.options).find(o=>o.value===used).textContent;
+    }
     $('#restoreLinks').hidden=!f.unfiltered;
     if(agg){$('#splitShot').src=f.boundaries;$('#splitNote').textContent=f.edited?'Edited mask · splits will be recalculated':f.splitNote}
     $('#advice').hidden=!f.warning;$('#advice').textContent=f.warning;

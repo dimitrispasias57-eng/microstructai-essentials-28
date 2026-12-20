@@ -51,7 +51,7 @@ def compute(request):
     config = request.get("config", {})
     if len(str(config)) > 4096 or sum(map(len,files)) > 32*1048576+5000:
         raise ValueError("Choose a smaller upload.")
-    options = {k:config[k] for k in ("cleanup","calMode","scaleY","spans","bridges","window","pad","profile","diameter","resolved","crop","compact","practice","method","input","polarity","identity","event","onset","fps","scale","positive","trials","presetRate","presetOK") if k in config}
+    options = {k:config[k] for k in ("darkRegions","cleanup","calMode","scaleY","spans","bridges","window","pad","profile","diameter","resolved","crop","compact","practice","method","input","polarity","identity","event","onset","fps","scale","positive","trials","presetRate","presetOK") if k in config}
     review = config.get("review")
     if review is not None:
         options["review"] = {k: review[k] for k in ("grade", "code", "inspected", "mask", "source")}

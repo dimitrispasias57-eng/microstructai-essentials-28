@@ -131,3 +131,6 @@ thead th{position:sticky;top:0;background:#fff}.big small{font-size:17px}
 .indexCard28 svg{max-height:120px}.index28{max-width:100%}.indexCard28 h3{margin-top:0}
 details.box summary{cursor:pointer}details.box td,details.box th{padding:7px;text-align:left}
 @media(max-width:610px){.indexCard28{grid-template-columns:1fr;gap:8px}.indexCard28 img{height:138px}}
+
+#comparePrep .pane img,.cols>.pane img{display:block;width:100%;height:clamp(135px,22vw,280px);object-fit:contain;background:#142b30;border-radius:10px;margin:6px 0}
+#comparePrep .field{margin-top:14px}#retryNote{padding:8px;font-size:14px}

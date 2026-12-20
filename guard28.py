@@ -110,7 +110,8 @@ def diagnostics(table):
     """Keep measured values out of the trusted series unless the original plot view allows them."""
     from analysis import qc_plotting
     view=qc_plotting.metric_view(table,'Xi')
-    for (_,r),(_,v) in zip(table.iterrows(),view.iterrows()):
+    diam=qc_plotting.metric_view(table,'diameter')
+    for (_,r),(_,v),(_,dv) in zip(table.iterrows(),view.iterrows(),diam.iterrows()):
         q=r['background28']
         raw=float(v.raw_value)
         q['xi_raw']=raw if np.isfinite(raw) else None
@@ -127,3 +128,15 @@ def diagnostics(table):
         if r.get('sparseMaskMorphologyFiltered',False):reasons.append('sparse mask')
         if not v.status.startswith(('Accepted','Warning')) and not reasons:reasons.append(str(v.reason))
         q['xi_reason']=', '.join(reasons) if reasons else v.status
+        # The original plotting view masks valid geometry before the detected start.
+        diameter=float(r.get('gapMeanDiam_px',np.nan))
+        q['diam_raw']=diameter if np.isfinite(diameter) and r.get('nObjects',0)>0 else None
+        if q['qc']=='Withheld':reason='background failure'
+        elif q['diam_raw'] is None:reason='no measurable gaps'
+        elif dv.status.startswith(('Accepted','Warning')):reason=dv.status
+        elif 'before stable start' in why:reason='before stable start'
+        elif r.get('hugeGapFlag',False):reason='oversized gap'
+        elif r.get('hardBadMaskFlag',False):reason='hard mask failure'
+        elif r.get('sparseMaskMorphologyFiltered',False):reason='sparse mask'
+        else:reason=str(dv.reason)
+        q['diam_reason']=reason

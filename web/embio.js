@@ -12,6 +12,8 @@ function cameraRun(){
  <div id="rate">${num('fps','Recorded frames per second',.01,1000,1,'any')}
  <p class="small">1 fps is the EMBIO preset. Change it for a different acquisition rate.</p></div>
  <div id="cropInfo" class="hint">The middle 70% of each dimension is analysed. For 640 × 480 PNGs, only grayscale crops are uploaded.</div>
+ <label class="field">What should I measure?<select id="target28"><option value="bright">Bright gaps · standard analysis</option><option value="both">Dark regions + bright gaps</option></select></label>
+ <p class="small">Choose both for a separate cyan mask, counts, area and diameter of dark patterns. Only the bright gaps contribute to the aggregation scores.</p>
  <div id="bgControl"><label class="tick"><input id="cleanup" type="checkbox" checked>Remove suspected background from bright gaps</label><p class="small">Checks the mask against the original field. Turn off to keep the initial mask and still see QC warnings. Faint gaps can be trimmed.</p></div>${scalePanel()}
  <p class="small">3–200 consecutive frames · 32 MiB after preparation · 8 MiB per image · at least 96 × 96 pixels after cropping. Video limit is 16 million decoded pixels. Dense regions need native 640 × 480 frames. Upload de-identified material only.</p>
  <button id="submit" class="primary">Run combined analysis ${arrow}</button></form>
@@ -60,7 +62,7 @@ function cameraRun(){
    }
    if(token!==seq)return;
    if(files.reduce((n,f)=>n+f.size,0)>33554432)throw Error('Choose a shorter recording under 32 MiB after preparation.');
-   st={m:'movie',files,cfg:{studio:true,input:clip?'video':'images',method:'embio',cleanup:$('#cleanup').checked,crop:70,compact,practice,fps:clip?null:$('#fps').value,...settings}};
+   st={m:'movie',files,cfg:{studio:true,input:clip?'video':'images',method:'embio',darkRegions:$('#target28').value==='both',cleanup:$('#cleanup').checked,crop:70,compact,practice,fps:clip?null:$('#fps').value,...settings}};
    await run();
   }catch(e){if(token===seq)error(e.message)}
   finally{form.inert=false;demo.disabled=false;if($('#tryDense'))$('#tryDense').disabled=false}
@@ -72,10 +74,11 @@ function cameraRun(){
 function embioSummary(d){
  const n=d.rows.length;
  return `<div class="box block"><div class="between"><span class="tag">Recording overview</span><span class="pill">Automatic · inspect masks</span></div>
- <div class="autoSummary">${[0,1,2].map(j=>`<div><div class="small">Median ${d.cols[j][0].toLowerCase()}</div><div class="big">${fmt(d.summary[j][2])} <small>${d.summary[j][0]?d.cols[j][1]:''}</small></div><div class="small">${d.summary[j][0]} of ${j===2?n-1:n} ${j===2?'pairs':'frames'}</div></div>`).join('')}</div>
+ <div class="autoSummary">${[d.meta.darkRegions?d.meta.dark_index:0,1,2].map(j=>`<div><div class="small">Median ${d.cols[j][0].toLowerCase()}</div><div class="big">${fmt(d.summary[j][2])} <small>${d.summary[j][0]?d.cols[j][1]:''}</small></div><div class="small">${d.summary[j][0]} of ${j===2?n-1:n} ${j===2?'pairs':'frames'}</div></div>`).join('')}</div>
  <div class="${d.meta.calibration==='provisional'?'warning':'hint'}">${esc(d.meta.scale_note)}${d.meta.x_um_px?' · Median '+d.cols[15][0].toLowerCase()+' '+fmt(d.summary[15][2])+' µm/s':''}</div>
  <p>${d.meta.dense?'<strong>'+d.meta.eligible_regions+' of '+n+' frames with persistent regions</strong> · Median '+fmt(d.summary[d.meta.dense_index][2])+' per frame. Counts describe image regions, not individual cells.':'Use native 640 × 480 recordings for dense-region measurements.'}</p>
  ${d.meta.near_limit?'<p class="warning">'+d.meta.near_limit+' motion pairs near the search limit. Inspect the arrows.</p>':''}
+ <p class="small">${d.meta.darkRegions?'Dark regions are shown in cyan. Single-frame detections may differ from matched persistent regions. ':''}Each measure has its own quality check. Orange points in the diagnostic charts are excluded from QC summaries.</p>
  <p class="small">${esc(d.notes.find(t=>t.includes('gap scores,'))||'')}</p><a class="primary" download="EMBIO-report.pdf" href="data:application/pdf;base64,${d.downloads.pdf}">Combined PDF ↓</a></div>`
 }
 function med(a){if(!a.length)return null;const t=a.slice().sort((x,y)=>x-y),k=t.length>>1;return t.length%2?t[k]:(t[k-1]+t[k])/2}
@@ -229,3 +232,11 @@ document.addEventListener('click',ev=>{
  if(ev.target.id==='toggleCentres'){const im=$('#markedField');im.hidden=!im.hidden;ev.target.textContent=im.hidden?'Show marked field':'Hide marked field'}
 })
 
+
+function darkPanel28(r,d){
+ const labels=['Shading corrected','Dark regions · cyan'];
+ return `<section class="box block"><div class="between"><h2>Dark regions · single frame</h2><span class="pill">${esc(r.darkQC)}</span></div>
+ <div class="cols">${r.darkPics.map((img,i)=>`<div class="pane"><strong>${labels[i]}</strong><button class="zoom" data-zoom="dark${i}" aria-label="Enlarge ${labels[i]}"><img alt="${labels[i]}" src="${img}"></button></div>`).join('')}</div>
+ <div class="metrics">${d.cols.slice(d.meta.dark_index,d.meta.dark_index+4).map(([name,u],i)=>`<div><div class="small">${name}</div><strong>${fmt(r.v[d.meta.dark_index+i])} ${u}</strong></div>`).join('')}</div>
+ <p class="small">Single-frame patterns after local shading correction. Complete regions of 26–360 pixels are included. Low contrast withholds the measurement. Persistent regions must also match another frame.</p></section>`
+}

@@ -142,6 +142,14 @@ def pdf(d,labels):
             if len(r['pics'])<4:txt(435,y-60,'End of recording',9)
             txt(38,y-128,'Gap area '+fmt(r['v'][0])+'%     /     Contrast '+fmt(r['v'][1])+' gray levels     /     Speed '+fmt(r['v'][2])+' px/s',9)
         txt(38,75,'Use the frame slider in the app to check every frame. Full-resolution masks are in the evidence ZIP.',9)
+    if d['meta'].get('darkRegions'):
+        p.showPage();page('Dark region masks')
+        txt(38,716,'Camera crop, shading correction and complete dark regions outlined in cyan.',10)
+        for h,i in enumerate(sorted(set([0,len(rows)//2,len(rows)-1]))):
+            t=rows[i];y=675-h*204
+            txt(38,y,f"Frame {i+1}     /     {t['darkQC']}",10)
+            for k,img in enumerate([t['pics'][0],*t['darkPics']]):
+                p.drawImage(ImageReader(io.BytesIO(base64.b64decode(img.split(',')[1]))),38+173*k,y-142,163,127,preserveAspectRatio=True)
     if d['meta'].get('dense'):
         p.showPage();page('Persistent dark regions')
         txt(38,721,'Cyan rings show matched centres. Amber marks withheld candidates. No cell identity is implied.',10)
@@ -211,7 +219,12 @@ def finish(d):
         for line,r in zip(table[1:],d['rows']):line[-1:-1]=[r['gapQC'],r.get('pairTime'),r['motionQC'],r.get('dense',{}).get('qc','Unsupported resolution'),d['meta']['calibration'],d['meta']['x_um_px'],d['meta']['y_um_px'],d['meta']['scale_note']]
     if d['rows'][0].get('background'):
         keys=['qc','enabled','before','after','removed_pct','suspect_pct','contrast','axial_pct','reason']
+        if 'darkQC' in d['rows'][0]:
+            table[0][-1:-1]=['Dark mask QC']
+            for line,r in zip(table[1:],d['rows']):line[-1:-1]=[r['darkQC']]
         if 'xi_reason' in d['rows'][0]['background']:
+            table[0][-1:-1]=['Measured mean gap diameter (px)','Diameter QC detail']
+            for line,r in zip(table[1:],d['rows']):line[-1:-1]=[r['background'][k] for k in ('diam_raw','diam_reason')]
             table[0][-1:-1]=['Diagnostic mask xi (px)','Xi QC detail']
             for line,r in zip(table[1:],d['rows']):line[-1:-1]=[r['background'][k] for k in ('xi_raw','xi_reason')]
         table[0][-1:-1]=['Background QC','Cleanup enabled','Proposal pixels','Cleaned pixels','Removed (%)','Suspect (%)','Local contrast','Max line coverage (%)','Background reason']

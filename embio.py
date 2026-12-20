@@ -1,5 +1,5 @@
 """One timebase for automatic gap, texture and motion measurements."""
-import json,regions26,guard28
+import json,regions26,guard28,dark28
 import analysis as a,engine as e,aggregate as ag,piv,reports
 import numpy as np,pandas as pd
 import io,base64,csv,zipfile,warnings
@@ -75,6 +75,8 @@ def run(files,c):
               crop=crop,compact=compact,user_um_per_pixel=sx if sy==sx else None,calibration=mode,x_um_px=sx,y_um_px=sy,scale_note=scale_note,spans=c.get("spans") if mode=="grid" else None,motion_indices=[2,8,9,10]+([15] if sx else []),metric_count=8,
               sha256=[b.native.sha_bytes(f) for f in files],processing='Iraw01, original gap analysis and PIV. Texture from camera grayscale.',
               timing='Frame timestamps. Motion from each frame to the next. Midpoints included in exports.')
+    dark=c.get('darkRegions') is True
+    meta['darkRegions']=dark
     rows=[];records=[];last=None;pixels=0
     data=io.BytesIO()
     with zipfile.ZipFile(data,'w',zipfile.ZIP_DEFLATED) as z:
@@ -127,9 +129,18 @@ def run(files,c):
                 if sx:v.append(None)
                 rows.append(a.row(v,[thumb(g),thumb(processed),thumb(rim)],'Review','',j/fps))
                 rows[-1].update(background=record['background28'],shi=shi(mask),slope=fixed['gapAreaSlope'],gapstats=gap_stats(mask,fixed))
+                if dark:
+                    dm,corrected,outline,stats,qc=dark28.measure(g)
+                    rows[-1].update(darkQC=qc,darkStats=stats,darkPics=[thumb(corrected),thumb(outline)])
+                    z.writestr(f'dark/{j+1:03}.png',b.native.png_bytes(dm.astype('uint8')*255))
                 prev=g;first=current
             z.writestr('vectors.csv',buf.getvalue())
         if native:eligible=regions26.add(seq,rows,cols,shifts,meta,z,thumb)
+        if dark:
+            meta['dark_index']=len(cols)
+            cols.extend(dark28.COLUMNS)
+            for row in rows:row['v'].extend(row.pop('darkStats'))
+            z.writestr('Dark regions.txt','White pixels in dark/ are complete dark candidates of 26 to 360 px squared, after local shading correction and watershed. Empty masks on low contrast frames are withheld. These are single-frame patterns, not persistent regions or verified cells.')
         meta.update(dense=native,eligible_regions=eligible,near_limit=near_limit)
         z.writestr('calibration.json',json.dumps(dict(method=mode,x_um_px=sx,y_um_px=sy,spans=meta['spans'],note=scale_note,fps=fps,practice=bool(c.get('practice'))),ensure_ascii=False))
         z.writestr('Read me.txt',scale_note+' Region centres are crop-relative candidates, not cell counts. Use only rows marked 1 for use_for_count. '+'White = automatic bright gap pixels on centre crops. Check the overlays. Vectors are in crop pixels (+x right, +y down). Rejected windows and pair velocities are blank. Each time is the pair midpoint.')
@@ -152,6 +163,7 @@ def run(files,c):
         r['motionQC']='End' if j==n-1 else 'Withheld' if v[2] is None else 'Near displacement limit' if v[2]/fps>=9 else 'Available'
         if r['motionQC']=='Near displacement limit':r['note']+=' Caution near the 12 px search limit.'
         if native:r['note']+=' Dense regions · '+r['dense']['qc']+'.'
+        if dark:r['note']+=' Dark mask · '+r['darkQC']+'.'
         if why:r['note']+=' '+str(why).split(';')[0].strip().rstrip('.')+'.'
     counts=[sum(r['v'][k] is not None for r in rows) for k in (5,7,2)]
     notes=[f'{counts[0]}/{n} gap scores, {counts[1]}/{n} texture lengths and {counts[2]}/{n-1} motion pairs available. Automatic masks have not been manually reviewed.',
@@ -160,6 +172,7 @@ def run(files,c):
            'PIV uses 48 px windows with half overlap. Each frame carries motion to the next. Cyan arrows show 3x displacement. Orange crosses mark rejected windows. At least 30% coverage and four vectors are required.',
            'Changing texture and camera motion can bias apparent speed. These measures cannot establish cell counts, adhesion or blood flow. Use Gap analysis to correct masks separately.']
     notes.insert(1,scale_note)
+    if dark:notes.insert(1,'Dark regions use local shading correction and watershed. Cyan outlines show complete 26–360 pixel regions before temporal matching. Low contrast suppresses geometry. Sizes depend on resolution. Only bright gaps feed gap scores.')
     if native:
         notes.insert(2,f'{eligible}/{n} frames with persistent dark regions. Marker watershed separates narrow links. Matches use a 3.5 px radius after PIV alignment where available. Overlap can hide aggregates or split one structure into several.')
     else:notes.insert(2,'Dense-region counting requires native 640 × 480 frames. Gap, texture and motion measurements remain available.')

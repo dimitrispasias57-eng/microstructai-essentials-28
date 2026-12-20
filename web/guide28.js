@@ -1,15 +1,18 @@
 'use strict';
-function xiPanel(d){
+function xiPanel(d){return qcChart28(d,true)+qcChart28(d,false)}
+function qcChart28(d,diameter){
  if(!d.rows[0]?.background?.xi_reason)return '';
- const k=d.cols.findIndex(c=>c[0]==='Correlation length ξ');
+ const title=diameter?'Mean gap diameter':'Correlation length ξ';
+ const k=d.cols.findIndex(c=>c[0]===title);
  if(k<0)return '';
- const pts=d.rows.map(r=>[r.background.xi_raw,r.v[k],r.background.xi_reason]);
+ if(diameter&&!d.rows[0].background.diam_reason)return '';
+ const pts=d.rows.map(r=>[diameter?r.background.diam_raw:r.background.xi_raw,r.v[k],diameter?r.background.diam_reason:r.background.xi_reason]);
  const max=Math.max(1,...pts.map(p=>p[0]??0)),x=i=>52+i*616/Math.max(1,pts.length-1),y=v=>140-122*v/max;
  const dots=pts.map(([v,q,why],i)=>v==null?'':`<circle cx="${x(i)}" cy="${y(v)}" r="3.6" fill="${q==null?'#bc5314':'#06766d'}"><title>Frame ${i+1} · ${fmt(v)} px · ${esc(why)}</title></circle>`).join('');
- return `<details class="box block"><summary><strong>Correlation length ξ · ${pts.filter(p=>p[1]!=null).length} of ${pts.length} included</strong> · See excluded values</summary>
- <p>Horizontal distance until the gap pattern’s autocorrelation falls to 1/e (about 37%). A larger value means similarity extends farther along a row. Grayscale texture uses a different half-height measurement.</p>
+ return `<details class="box block"><summary><strong>${title} · ${pts.filter(p=>p[1]!=null).length} of ${pts.length} included</strong> · Compare measured and included</summary>
+ <p>${diameter?'Each gap is converted to a circle of equal area. The mean is available even before the detected stable start. These early measurements are descriptive only.':'Horizontal distance until the gap pattern’s autocorrelation falls to 1/e (about 37%). A larger value means similarity extends farther along a row. Grayscale texture uses a different half-height measurement.'}</p>
  <p><strong style="color:#06766d">● Included</strong> · <strong style="color:#b6490a">● Diagnostic only</strong> · Blank if no value was calculated. Only accepted values feed the QC series.</p>
- <svg role="img" aria-label="Mask correlation length by frame, in pixels" viewBox="0 0 700 172" width="100%"><path d="M52 12V140H671" stroke="#92aaa9" fill="none"/><g fill="#234641" font-size="12"><text x="0" y="16">${max.toFixed(2)}</text><text x="8" y="138">0 px</text><text x="48" y="161">1</text><text x="335" y="161">Frame</text><text x="655" y="161">${pts.length}</text></g>${dots}</svg>
+ <svg role="img" aria-label="${title} by frame, in pixels" viewBox="0 0 700 172" width="100%"><path d="M52 12V140H671" stroke="#92aaa9" fill="none"/><g fill="#234641" font-size="12"><text x="0" y="16">${max.toFixed(2)}</text><text x="8" y="138">0 px</text><text x="48" y="161">1</text><text x="335" y="161">Frame</text><text x="655" y="161">${pts.length}</text></g>${dots}</svg>
  <div style="max-height:245px;overflow:auto"><table><thead><tr><th>Frame</th><th>Measured (px)</th><th>Included (px)</th><th>QC detail</th></tr></thead><tbody>${pts.map(([v,q,w],i)=>`<tr><td>${i+1}</td><td>${fmt(v)}</td><td>${fmt(q)}</td><td>${esc(w)}</td></tr>`).join('')}</tbody></table></div></details>`
 }
 function indexGuide(cols=null){
@@ -25,7 +28,9 @@ function indexPicture([group,name,u,h]){
  const track=matches(/cent(re|roid)|axis$|aspect|eccentricity|elongation|circularity|solidity|perimeter|equivalent diameter/i)||/Track|Single cell/.test(group);
  let img='Particles',hint='The selected area determines which regions contribute. Check its edges and small fragments.';
  let chart='';
- if(gap){
+ if(matches(/^Dark (coverage|region count|area)|dark diameter|dark area/i)){
+  img='Dense';hint='Dark patterns are defined relative to local lighting. Check their cyan boundaries and avoid treating each dark patch as one cell.'
+ }else if(gap){
   img='Gaps';hint='White spaces between cells form the gap mask. A bridge can turn two separate gaps into one large region.';
   if(matches(/slope|bins|PTI/i)){
    chart=`<svg viewBox="0 0 315 112" width="100%" role="img" aria-label="Illustrative gap size histogram">${[80,58,50,37,29,25,16,11,8].map((v,i)=>`<rect x="${10+33*i}" y="${84-v}" width="27" height="${v}" fill="#198278"/>`).join('')}<text x="8" y="105" font-size="12">Smaller gaps</text><text x="213" y="105" font-size="12">Larger gaps</text></svg>`;
