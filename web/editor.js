@@ -235,7 +235,7 @@ async function editMasks(d){
     }
     $('#restoreLinks').hidden=!f.unfiltered;
     if(agg){$('#splitShot').src=f.boundaries;$('#splitNote').textContent=f.edited?'Edited mask · splits will be recalculated':f.splitNote}
-    $('#advice').hidden=!f.warning;$('#advice').textContent=f.warning;
+    $('#advice').hidden=!f.warning;$('#advice').innerHTML=gaps?gapMessage28(f.warning):esc(f.warning||'');
     const [img,proposal]=await Promise.all([loadImg(f.src),loadImg(f.mask)]);
     if(id!==revision||expected!==seq)return;
     w=img.naturalWidth;h=img.naturalHeight;

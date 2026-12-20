@@ -56,3 +56,18 @@ document.addEventListener('change',ev=>{
  if(el.matches('.index28'))el.closest('section').querySelector('.explain28').innerHTML=indexPicture(JSON.parse(el.selectedOptions[0].dataset.info))
 })
 
+
+function gapMessage28(note){
+ if(!note)return '';
+ if(!/maskflag|mask qc|not trusted|main.summary|trusted for|warningmask|qc.supported|hardfailure|hugegapflag/i.test(note))return `<p>${esc(note)}</p>`;
+ const parts=[];
+ const removal=note.match(/[0-9.]+% (?:removed|suspect)/);
+ if(removal)parts.push('Background check · '+removal[0]+'.');
+ if(/before stable start/i.test(note))parts.push('This frame comes before the detected stable start.');
+ if(/hugegapflag/i.test(note))parts.push('One gap is unusually large. Check for merged gaps.');
+ if(/sparse|insufficient mask support/i.test(note))parts.push('There may be too few gaps for a reliable measurement.');
+ if(/weak local contrast/i.test(note))parts.push('Contrast is too low to separate gaps reliably.');
+ if(/not trusted|outside the selected|hardfailure|background withheld/i.test(note))parts.push('Some measurements are excluded from the summary. Approval keeps these limits.');
+ else parts.push('Check the outline against the original before using the measurements.');
+ return `<p>${esc(parts.join(' '))}</p><details class="small"><summary>Technical QC details</summary><p>${esc(note)}</p></details>`
+}
