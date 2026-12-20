@@ -25,12 +25,26 @@ def test():
             out=studio.run('movie',files,opts)
             frame=out['frames'][0]
             assert np.array_equal(unpack(frame['src']),g)
-            if profile!='raw':assert np.array_equal(unpack(frame['processed']),aggregate.processed(g,profile))
+            if profile!='raw':assert np.array_equal(unpack(frame['processed']),aggregate.processed(g,profile,14 if method=='aggregate' else 28))
             if profile=='shade':
                 m=unpack(frame['mask'])>0
                 dice=2*(m&truth).sum()/(m.sum()+truth.sum())
                 assert dice>.96
                 print(method,round(dice,4),flush=True)
+    opts=dict(method='aggregate',resolved=True,diameter=28,polarity='dark',profile='local',crop=100,input='video',practice=True)
+    clip=(root/'Groups.mp4').read_bytes()
+    p=studio.run('movie',[clip],opts)
+    n=len(p['frames'])
+    batch=dict(token=p['token'],count=n,bulk=list(range(n)),code='AI_TEST',inspected=False)
+    d=studio.run('movie',[clip],opts,batch)
+    assert [r['v'][4] for r in d['rows']]==[9]*12
+    assert [r['v'][0] for r in d['rows']]==[0,0]+[3]*8+[0,0]
+    assert [r['v'][1] for r in d['rows']]==[None,None,2,2,3,3,3,3,2,2,None,None]
+    full=np.ones(unpack(p['frames'][0]['mask']).shape,bool)
+    try:studio.run('movie',[clip],opts,dict(batch,edits={'0':base64.b64encode(np.packbits(full)).decode()}))
+    except ValueError as exc:assert 'entire field' in str(exc)
+    else:raise AssertionError('Full-field mask accepted')
+    print('Local correction on 12 moving groups and full-field rejection PASS',flush=True)
     clip=(root/'Dense.mp4').read_bytes()
     d=studio.run('movie',[clip],dict(method='embio',input='video',practice=True,darkRegions=True))
     ref=json.loads(Path('web/examples/Dense.json').read_bytes())

@@ -50,7 +50,7 @@ def texture(g):
     return [sd,float(100*np.mean(x*sd>6) if sd>=2 else 100*np.mean(x>6)),
             float(100*np.mean(x*sd< -6) if sd>=2 else 100*np.mean(x< -6)),width,float(g.mean())]
 
-def processed(img,profile):
+def processed(img,profile,cell_diameter=None):
     g=gray(img)
     if profile=='raw':return g
     if profile=='original':
@@ -72,6 +72,11 @@ def processed(img,profile):
             weight=np.minimum(1.,max(2.,2.*np.median(np.abs(r)))/np.maximum(.001,np.abs(r)))
         return np.uint8(np.clip(np.rint(g-coef[1]*(x-(w-1)/2)/w-coef[2]*(y-(h-1)/2)/h),0,255))
     if profile!='local':raise ValueError('Unknown image processing setting.')
+    if cell_diameter is not None:
+        # A window smaller than a cell can invert the Otsu foreground after hole filling.
+        size=max(25,min(301,2*int(round(1.5*float(cell_diameter)))+1))
+        v=nd.gaussian_filter(g.astype('float32'),1.0,mode='reflect')
+        return np.uint8(np.clip(128+v-nd.uniform_filter(v,size,mode='reflect'),0,255))
     return np.uint8(np.clip(128+4*residual(g),0,255))
 
 def foreground(g,diameter,dark=True):

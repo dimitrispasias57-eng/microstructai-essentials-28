@@ -31,7 +31,7 @@ def propose(d,payloads,c):
             import rims
             m=rims.brightfield(ag.gray(img),opts['dark'],opts['diameter'])
         else:
-            g=ag.processed(img,opts['profile'])
+            g=ag.processed(img,opts['profile'],opts['diameter'])
             m=ag.foreground(g,opts['diameter'],opts['dark'])
         before=None
         if opts['bridges']!='off':

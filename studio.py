@@ -131,7 +131,7 @@ def propose(mode,files,c):
             source=img
             if c.get('profile','raw')!='raw':
                 from aggregate import processed
-                source=processed(img,c['profile'])
+                source=processed(img,c['profile'],28 if mode=='movie' else None)
                 meta['processing']=c['profile']
             mask=detect(source,method=='dark',40 if mode=='structure' else 16,mode in ('movie','track','cell'))
             if mode in ('track','cell'):
@@ -163,7 +163,8 @@ def run(mode,files,c,review=None):
             profile=c.get('profile','raw')
             if profile in ('raw','brightfield'):return {}
             from aggregate import processed
-            return {'processed':e.uri(processed(img,profile))}
+            size=c['diameter'] if agg else 28 if mode=='movie' else None
+            return {'processed':e.uri(processed(img,profile,size))}
         return dict(editor=True,token=token,fps=meta.get('fps'),frames=[
             dict(src=e.uri(img),**processing(img),mask=e.uri(m.astype('uint8')*255),**(rbca23.preview(img,m,c,warn) if agg else dict(warning=warn)))
             for img,m,warn in frames])
@@ -194,7 +195,7 @@ def run(mode,files,c,review=None):
             if mode in ('cell','track') and (m.sum()<8 or m.sum()>200000 or border(m) or nd.label(m,conn)[1]!=1 or single_cell(m)['minor_axis_px']<=0):
                 raise ValueError(f'Frame {i+1} needs one complete interior cell. Correct it or exclude it.')
             if mode in ('compare','structure') and not m.any():raise ValueError(f'Select an area in panel {i+1}.')
-            if m.all() and not agg:raise ValueError(f'Frame {i+1} selects the entire field. Check polarity.')
+            if m.all():raise ValueError(f'Frame {i+1} selects the entire field. Correct the mask, change preprocessing or check polarity.')
         masks.append(m)
         if agg:
             count=int(warn.sum()-frames[i][1].sum()) if warn is not None else 0
